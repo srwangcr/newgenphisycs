@@ -15,7 +15,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from baseline.stefan_2d import StefanConfig, run_baseline, energy_residual, l2_relative_error, liquid_fraction
-from surrogate.dataset import load_dataset, make_config, sample_case_params, generate_pair
+from surrogate.dataset import load_dataset
 from surrogate.train import load_model
 from surrogate.predict import rollout_surrogate, predict_next
 from telemetry.logger import TelemetryTracker, JsonlLogger, get_git_commit, check_memory_or_fail
