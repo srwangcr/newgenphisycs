@@ -12,7 +12,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from baseline.stefan_2d import StefanConfig, run_baseline, energy_residual, l2_relative_error, initial_conditions
+from baseline.stefan_2d import (
+    StefanConfig, run_baseline, energy_residual, enthalpy_balance_residual,
+    l2_relative_error, initial_conditions,
+)
 from surrogate.dataset import load_dataset
 from surrogate.train import load_model
 from surrogate.predict import rollout_surrogate, predict_next
@@ -89,26 +92,35 @@ def hito1_speedup(model, cfg, logger, commit):
         l2 = l2_relative_error(sres["T"][-1], bres["T"][-1])
         speedup = wall_b / max(wall_s, 1e-9)
         speedups.append(speedup)
-        details.append({"run": i+1, "baseline_s": wall_b, "surrogate_s": wall_s, "speedup": speedup, "l2_final": l2})
+        # Métrica de conservación IDÉNTICA para ambos: balance de entalpía + Q_frontera
+        dt_window = scfg.dt * scfg.save_every
+        cons_b = enthalpy_balance_residual(bres["T"], scfg, dt_window)
+        cons_s = enthalpy_balance_residual(sres["T"], scfg, dt_window)
+        details.append({"run": i+1, "baseline_s": wall_b, "surrogate_s": wall_s,
+                        "speedup": speedup, "l2_final": l2,
+                        "baseline_conservation_residual": cons_b,
+                        "surrogate_conservation_residual": cons_s})
         logger.log({
             "commit": commit, "seed": cfg["project"]["seed"], "option": "A", "mode": "baseline",
             "wall_clock_s": wall_b, "rss_peak_mb": tb.rss_peak_mb, "vram_peak_mb": None,
             **step_stats(bres["step_times_s"]), "l2_error": None,
-            "conservation_residual": energy_residual(bres, scfg),
-            "notes": f"hito1 run={i+1} rollout={rollout}"
+            "conservation_residual": cons_b,
+            "notes": f"hito1 run={i+1} rollout={rollout}; enthalpy_balance (step-level={energy_residual(bres, scfg):.3e})"
         })
         logger.log({
             "commit": commit, "seed": cfg["project"]["seed"], "option": "A", "mode": "surrogate",
             "wall_clock_s": wall_s, "rss_peak_mb": ts.rss_peak_mb, "vram_peak_mb": None,
             **step_stats(sres["step_times_s"]), "l2_error": l2,
-            "conservation_residual": abs(float(np.sum(sres["T"][-1])-np.sum(sres["T"][0])))/max(abs(float(np.sum(sres["T"][0]))),1e-12),
-            "notes": f"hito1 run={i+1} rollout={rollout} speedup={speedup:.2f}x"
+            "conservation_residual": cons_s,
+            "notes": f"hito1 run={i+1} rollout={rollout} speedup={speedup:.2f}x; enthalpy_balance"
         })
-        print(f"  run {i+1}: baseline={wall_b:.3f}s surrogate={wall_s:.3f}s speedup={speedup:.2f}x l2={l2:.4f}")
+        print(f"  run {i+1}: baseline={wall_b:.3f}s surrogate={wall_s:.3f}s speedup={speedup:.2f}x "
+              f"l2={l2:.4f} cons_B={cons_b:.3e} cons_S={cons_s:.3e}")
 
     mean_speedup = float(np.mean(speedups))
     passed = bool(mean_speedup >= 5.0)
     return {"pass": passed, "mean_speedup": mean_speedup, "runs": details,
+            "conservation_metric": "enthalpy_balance_residual (idéntico para baseline y surrogate)",
             "note": "Same domain/resolution/rollout horizon. Speedup = baseline_wall_clock / surrogate_wall_clock."}
 
 
@@ -180,46 +192,65 @@ def hito3_codesign(model, cfg, logger, commit):
             errs.append(l2_relative_error(pred, test_id["T_out"][i]))
         return float(np.mean(errs)), float(np.mean(times))
 
-    codesigned_err, codesigned_t = eval_model(model)
+    pretrained_err, _ = eval_model(model)
 
-    torch.manual_seed(seed + 99)
-    naive = FNO2D(in_channels=4, out_channels=1, modes1=12, modes2=12, width=20,
-                  n_layers=4, residual=False)
-    opt = torch.optim.AdamW(naive.parameters(), lr=scfg["learning_rate"], weight_decay=scfg["weight_decay"])
-    loss_fn = nn.MSELoss()
-    train_loader = DataLoader(StefanPairDataset(train_data), batch_size=scfg["batch_size"], shuffle=True,
-                              generator=torch.Generator().manual_seed(seed + 99))
-    naive.train()
-    for ep in range(epochs):
-        for T_in, phi_in, T_out in train_loader:
-            x = build_input(T_in, phi_in)
-            loss = loss_fn(naive(x), T_out)
-            opt.zero_grad(); loss.backward(); opt.step()
-    naive.eval()
-    naive_err, naive_t = eval_model(naive)
+    def train_paired(arch, arch_name):
+        """Entrena una arquitectura con EXACTAMENTE el mismo protocolo: seed, orden de
+        datos, epochs, optimizador y función de pérdida. Solo cambia la arquitectura."""
+        torch.manual_seed(seed)
+        m = FNO2D(in_channels=4, out_channels=1, **arch)
+        opt = torch.optim.AdamW(m.parameters(), lr=scfg["learning_rate"], weight_decay=scfg["weight_decay"])
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
+        loss_fn = nn.MSELoss()
+        loader = DataLoader(StefanPairDataset(train_data), batch_size=scfg["batch_size"], shuffle=True,
+                            generator=torch.Generator().manual_seed(seed))
+        m.train()
+        t0 = time.perf_counter()
+        for _ in range(epochs):
+            for T_in, phi_in, T_out in loader:
+                loss = loss_fn(m(build_input(T_in, phi_in)), T_out)
+                opt.zero_grad(); loss.backward()
+                torch.nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+                opt.step()
+            sched.step()
+        train_s = time.perf_counter() - t0
+        m.eval()
+        l2, infer_s = eval_model(m)
+        info = {"l2_mean": l2, "mean_infer_s": infer_s, "train_wall_s": train_s,
+                "n_params": sum(p.numel() for p in m.parameters())}
+        print(f"  {arch_name}: l2={l2:.4f} t={infer_s*1000:.2f}ms params={info['n_params']} train={train_s:.1f}s")
+        return info
 
-    # Pareto improvement: strictly lower error at <= 1.5x inference latency
+    co_arch = {"modes1": scfg["modes1"], "modes2": scfg["modes2"], "width": scfg["width"],
+               "n_layers": scfg["n_layers"], "residual": True}
+    human_arch = {"modes1": 12, "modes2": 12, "width": 20, "n_layers": 4, "residual": False}
+    codesigned = train_paired(co_arch, "co-designed (paired)")
+    human_baseline = train_paired(human_arch, "human baseline (paired)")
+    codesigned_err, codesigned_t = codesigned["l2_mean"], codesigned["mean_infer_s"]
+    naive_err, naive_t = human_baseline["l2_mean"], human_baseline["mean_infer_s"]
+
+    # Pareto improvement: >=20% menor error a latencia <=1.5x
     passed = bool((codesigned_err < naive_err * 0.8) and (codesigned_t <= naive_t * 1.5))
     res = {
         "pass": passed,
-        "same_budget": {"epochs": epochs, "dataset": "train.npz", "seed": seed},
+        "scope": "Ablation de diseño arquitectónico con presupuesto idéntico; NO prueba de descubrimiento automático por LLM",
+        "same_budget": {"epochs": epochs, "dataset": "train.npz", "seed": seed,
+                        "optimizer": "AdamW + CosineAnnealingLR + grad_clip=1.0",
+                        "data_order_generator_seed": seed},
+        "pretrained_checkpoint_l2": pretrained_err,
         "codesigned": {"modes": scfg["modes1"], "width": scfg["width"], "layers": scfg["n_layers"],
-                       "residual": True, "l2_mean": codesigned_err, "mean_infer_s": codesigned_t,
-                       "n_params": sum(p.numel() for p in model.parameters())},
-        "human_baseline": {"modes": 12, "width": 20, "layers": 4, "residual": False,
-                           "l2_mean": naive_err, "mean_infer_s": naive_t,
-                           "n_params": sum(p.numel() for p in naive.parameters())},
-        "criteria": "Co-designed FNO achieves >=20% lower L2 than human-baseline FNO trained on identical data/epochs, with <=1.5x latency (Pareto improvement).",
+                       "residual": True, **codesigned},
+        "human_baseline": {"modes": 12, "width": 20, "layers": 4, "residual": False, **human_baseline},
+        "criteria": "Co-designed FNO achieves >=20% lower L2 than human-baseline FNO trained on identical data/epochs/seed, with <=1.5x latency (Pareto improvement).",
     }
     logger.log({
         "commit": commit, "seed": seed, "option": "A", "mode": "codesign_ablation",
-        "wall_clock_s": 0.0, "rss_peak_mb": 0.0, "vram_peak_mb": None,
+        "wall_clock_s": codesigned["train_wall_s"] + human_baseline["train_wall_s"],
+        "rss_peak_mb": 0.0, "vram_peak_mb": None,
         "p95_step_ms": 0.0, "p99_step_ms": 0.0, "one_percent_low_ms": 0.0,
         "l2_error": codesigned_err, "conservation_residual": None,
-        "notes": f"hito3 codesigned_l2={codesigned_err:.4f} human_l2={naive_err:.4f}"
+        "notes": f"hito3 paired ablation: codesigned_l2={codesigned_err:.4f} human_l2={naive_err:.4f}; same seed/epochs/data order"
     })
-    print(f"  co-designed: l2={codesigned_err:.4f} t={codesigned_t*1000:.2f}ms params={res['codesigned']['n_params']}")
-    print(f"  human base:  l2={naive_err:.4f} t={naive_t*1000:.2f}ms params={res['human_baseline']['n_params']}")
     print(f"  pass={passed}")
     return res
 
@@ -287,58 +318,65 @@ def hito5_physical_sanity(model, cfg, logger, commit):
     T0, _, _, _ = initial_conditions(scfg)
     rollout = cfg["benchmark"]["rollout_windows"]
 
+    dt_window = scfg.dt * scfg.save_every
+
     # baseline reference
     bres = run_baseline(scfg, record_every=cfg["time"]["save_every"], max_steps=rollout * cfg["time"]["save_every"])
-    base_cons = energy_residual(bres, scfg)
+    base_cons = enthalpy_balance_residual(bres["T"], scfg, dt_window)
+    base_cons_step = energy_residual(bres, scfg)
 
     # surrogate rollout
     sres = rollout_surrogate(model, T0, cfg, n_steps=rollout, device="cpu")
     T_final = sres["T"][-1]
     T_init = sres["T"][0]
 
-    # checks
-    e0 = float(np.sum(T_init))
-    eN = float(np.sum(T_final))
-    energy_drift = abs(eN - e0) / max(abs(e0), 1e-12)
+    # Conservación física real: balance de ENTALPÍA (con calor latente y Q_frontera),
+    # idéntico al aplicado al baseline. La deriva de sum(T) se reporta solo como informativa.
+    sur_cons = enthalpy_balance_residual(sres["T"], scfg, dt_window)
+    t_drift_info = abs(float(np.sum(T_final)) - float(np.sum(T_init))) / max(abs(float(np.sum(T_init))), 1e-12)
 
-    # bounds: temperature should stay within physical range with margin
+    # bounds: temperatura dentro del rango físico con margen
     tmin = float(np.min(T_final))
     tmax = float(np.max(T_final))
     bound_ok = (tmin >= cfg["physics"]["t_right_cold"] - 0.5) and (tmax <= cfg["physics"]["t_left_hot"] + 0.5)
 
-    # phase fraction bounds
+    # fracción líquida en [0,1]
     phi_final = sres["phi"][-1]
     phi_bounds_ok = float(np.min(phi_final)) >= -1e-6 and float(np.max(phi_final)) <= 1.0 + 1e-6
 
-    # no NaN/Inf
+    # sin NaN/Inf
     finite_ok = bool(np.isfinite(T_final).all())
 
-    # monotonicity-ish sanity: hot side should remain hotter than cold side on average
+    # gradiente térmico izquierda > derecha (sin óptimos alucinados)
     left_mean = float(np.mean(T_final[:10, :]))
     right_mean = float(np.mean(T_final[-10:, :]))
     gradient_ok = left_mean > right_mean
 
-    passed = bool(finite_ok and bound_ok and phi_bounds_ok and gradient_ok and (energy_drift < 0.25))
+    passed = bool(finite_ok and bound_ok and phi_bounds_ok and gradient_ok and (sur_cons < 0.25))
     res = {
         "pass": passed,
         "finite_ok": finite_ok,
         "bound_ok": bound_ok,
         "phi_bounds_ok": phi_bounds_ok,
         "gradient_ok": gradient_ok,
-        "energy_drift_rel": energy_drift,
-        "baseline_energy_residual": base_cons,
+        "surrogate_conservation_residual": sur_cons,
+        "baseline_conservation_residual": base_cons,
+        "baseline_step_level_residual": base_cons_step,
+        "t_sum_drift_informational": t_drift_info,
         "tmin": tmin, "tmax": tmax,
         "left_mean": left_mean, "right_mean": right_mean,
-        "criteria": "Finite, bounds within margin, phi in [0,1], left>right, energy drift < 25%.",
+        "conservation_metric": "enthalpy_balance_residual = |(E_N-E_0) - Q_frontera| / (|E_0|+|Q_frontera|)",
+        "criteria": "Finite, bounds within margin, phi in [0,1], left>right, enthalpy balance residual < 25% (misma fórmula que baseline).",
     }
     logger.log({
         "commit": commit, "seed": cfg["project"]["seed"], "option": "A", "mode": "sanity",
         "wall_clock_s": 0.0, "rss_peak_mb": 0.0, "vram_peak_mb": None,
         "p95_step_ms": 0.0, "p99_step_ms": 0.0, "one_percent_low_ms": 0.0,
-        "l2_error": None, "conservation_residual": energy_drift,
-        "notes": f"hito5 drift={energy_drift:.4f} tmin={tmin:.3f} tmax={tmax:.3f}"
+        "l2_error": None, "conservation_residual": sur_cons,
+        "notes": f"hito5 enthalpy_balance={sur_cons:.4f} (baseline={base_cons:.3e}) tmin={tmin:.3f} tmax={tmax:.3f}"
     })
-    print(f"  finite={finite_ok} bounds={bound_ok} phi={phi_bounds_ok} gradient={gradient_ok} drift={energy_drift:.4f}")
+    print(f"  finite={finite_ok} bounds={bound_ok} phi={phi_bounds_ok} gradient={gradient_ok} "
+          f"enthalpy_balance={sur_cons:.4f} (baseline={base_cons:.3e})")
     print(f"  pass={passed}")
     return res
 
@@ -386,22 +424,26 @@ def main():
         "results": results,
     }
 
-    os.makedirs("reports", exist_ok=True)
-    with open("reports/milestone_report.json", "w") as f:
+    # El reporte se escribe junto al log (--out), nunca sobrescribe otro directorio de reportes
+    report_dir = os.path.dirname(os.path.abspath(args.out))
+    os.makedirs(report_dir, exist_ok=True)
+    report_path = os.path.join(report_dir, "milestone_report.json")
+    with open(report_path, "w") as f:
         json.dump(summary, f, indent=2)
 
     logger.log({
         "commit": commit, "seed": cfg["project"]["seed"], "option": "A", "mode": "milestone_summary",
         "wall_clock_s": 0.0, "rss_peak_mb": 0.0, "vram_peak_mb": None,
         "p95_step_ms": 0.0, "p99_step_ms": 0.0, "one_percent_low_ms": 0.0,
-        "l2_error": results["hito2_ood"]["ood_l2_mean"], "conservation_residual": results["hito5_physical_sanity"]["energy_drift_rel"],
+        "l2_error": results["hito2_ood"]["ood_l2_mean"],
+        "conservation_residual": results["hito5_physical_sanity"]["surrogate_conservation_residual"],
         "notes": f"contract_pass={contract_pass} passed={passed_count}/{total} h1={h1} h5={h5}"
     })
 
     print("\n=== RESUMEN CONTRATO ===")
     print(json.dumps({k: v.get("pass") for k,v in results.items()}, indent=2))
     print(f"Contract pass: {contract_pass} ({passed_count}/{total}, h1={h1}, h5={h5})")
-    print("Wrote reports/milestone_report.json")
+    print(f"Wrote {report_path}")
 
 
 if __name__ == "__main__":

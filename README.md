@@ -125,13 +125,21 @@ Para un smoke test rápido (~30 s, 64×64) usar `configs/quick.json` y
 |---|------|-------------------|----------|
 | 1 | Aceleración real | `milestone_harness.py:hito1_speedup` / `run_benchmarks.py` | `mean(baseline_wall / surrogate_wall) ≥ 5×` en 128×128, mismo horizonte (20 ventanas × 200 pasos = 4000 pasos) |
 | 2 | Generalización OOD | `milestone_harness.py:hito2_ood` | L₂ medio ≤ 0.20 y máximo ≤ 0.50 en régimen de parámetros desplazado, sin blow-up |
-| 3 | Co-diseño con IA | `milestone_harness.py:hito3_codesign` | ≥20% menor L₂ que el FNO estándar con mismo dataset/epochs y latencia ≤1.5× |
+| 3 | Co-diseño con IA | `milestone_harness.py:hito3_codesign` | ablation arquitectónica **pareada** (mismo seed, orden de datos, epochs, optimizador): ≥20% menor L₂ que el FNO estándar y latencia ≤1.5× |
 | 4 | Estabilidad de memoria | `milestone_harness.py:hito4_stability` | ≥600 s sin OOM/thrashing, crecimiento RSS < 500 MB, con p95/p99/1% lows |
-| 5 | Sanidad física | `milestone_harness.py:hito5_physical_sanity` | finito, cotas T y φ, gradiente izq>der, deriva energética < 25% + residual de conservación del baseline |
+| 5 | Sanidad física | `milestone_harness.py:hito5_physical_sanity` | finito, cotas T y φ, gradiente izq>der, **balance de entalpía `<25%` con la misma fórmula que el baseline** |
 
 El contrato se gana si **≥4 de 5** y **obligatoriamente #1 y #5**.
-El reporte agregado se escribe en `reports/milestone_report.json` y cada corrida
-en `logs/milestones.jsonl`.
+El reporte agregado se escribe **junto al log indicado en `--out`** (por defecto
+`reports/milestone_report.json` si `--out logs/milestones.jsonl`; si `--out test2/milestones.jsonl`,
+entonces `test2/milestone_report.json`), evitando que un smoke test sobrescriba la evidencia canónica.
+
+**Métrica de conservación unificada** (`baseline/stefan_2d.py:enthalpy_balance_residual`):
+`|(E_N − E_0) − Q_frontera| / (|E_0| + |Q_frontera|)`, donde `E = ∫ H(T) dΩ` incluye el
+calor latente vía `φ` y `Q_frontera` se integra por trapecio sobre snapshots consecutivos.
+Se aplica **exactamente la misma función** a las secuencias `T` del baseline y del surrogado
+en los Hitos #1, #5, `run_benchmarks.py` y `validation/checks.py`. La deriva de `sum(T)` se
+reporta solo como información, nunca como criterio de conservación.
 
 ## Formato de logs (congelado antes de entrenar)
 
@@ -162,36 +170,28 @@ JSONL, una línea por corrida, definido en `AGENTS.md` e implementado en `teleme
 
 ## Reproducción exacta de la evidencia (commit congelado)
 
-Los logs canónicos y los reportes se generaron con **commit `ea407cc6644e01527b7b516152603dabe4bcfd19`**
-y **`seed=42`**. Para reproducir exactamente ese árbol:
+Todos los logs y reportes canónicos (incluidos los de `test2/`) comparten **un único commit**
+y **`seed=42`**, registrados en cada línea JSONL y en cada reporte. Para reproducir:
 
 ```bash
 git clone <URL_DEL_REPO> pyshicsnewgen
 cd pyshicsnewgen
-git checkout ea407cc6644e01527b7b516152603dabe4bcfd19
+git checkout <COMMIT_DE_LOS_LOGS>
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4
 .venv/bin/python scripts/generate_data.py --config configs/default.json
 .venv/bin/python scripts/train_fno.py --config configs/default.json --out logs/train.jsonl
-.venv/bin/python benchmarks/milestone_harness.py --config configs/default.json --out logs/milestones.jsonl
+.venv/bin/python benchmarks/milestone_harness.py --config configs/default.json --out test2/milestones.jsonl
 ```
 
-> Nota: el Hito 4 dura ≥600 s; si ejecutas desde un IDE o shell con timeout de 10 min,
->dale al menos 15 min o usa `--stability-seconds 60` para una comprobación rápida
->(no válida para el contrato). El HEAD actual solo añade una limpieza de import en
->`benchmarks/evaluate.py` respecto al commit de los logs.
+> El Hito 4 dura ≥600 s: dar al menos 15 min de timeout. Para comprobación rápida usar
+> `--skip-stability` (no válido para el contrato). El reporte se escribe en el mismo
+> directorio que `--out`, de modo que un smoke test nunca sobrescribe la evidencia canónica.
 
-## Estado y evidencia (resultado observado: 5/5)
+## Estado y evidencia
 
-| # | Hito | Resultado medido |
-|---|------|------------------|
-| 1 | Aceleración real | **6.08×** media (5.89–6.43×, 5 corridas), L₂ final 0.0156 ✅ |
-| 2 | Generalización OOD | ID 0.0060 / OOD 0.0359 (máx 0.1136) ✅ |
-| 3 | Co-diseño | 99 585 params, 55 ms, L₂ 0.0060 vs humana 463 181 params, 63 ms, L₂ 0.0109 ✅ |
-| 4 | Estabilidad | 601 s, RSS pico 745.4 MB, crecimiento 0.0 MB ✅ |
-| 5 | Sanidad física | residual baseline `2.56e-17`, deriva rollout 0.1703 ✅ |
-
-Ver `reports/milestone_report.json`, `reports/benchmark_report.json`,
-`reports/validation_report.json` y `logs/*.jsonl` (todos con `commit=ea407cc...`, `seed=42`).
-`documentacion.md` contiene el detalle completo, interpretación y puntos de fallo.
+Ver `test2/milestone_report.json` (y su copia canónica `reports/milestone_report.json`),
+`reports/benchmark_report.json`, `reports/validation_report.json` y `logs/*.jsonl`:
+todos con el mismo `commit` y `seed=42`. `documentacion.md` contiene el detalle completo,
+interpretación y puntos de fallo.

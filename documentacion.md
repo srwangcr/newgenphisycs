@@ -202,11 +202,10 @@ generadores aleatorios usan `seed`, `seed+1`, `seed+2`, `seed+3` para train/val/
 **Para que el `commit` sea real, inicialice git y haga commit antes de correr los benchmarks**:
 `git init && git add -A && git commit -m "contrato A: FNO2D ligero + baseline Stefan"`.
 
-Los resultados canónicos de este experimento se obtuvieron en el commit
-**`ea407cc6644e01527b7b516152603dabe4bcfd19`** con `seed=42`. Para reproducir ese árbol
-exacto tras clonar: `git checkout ea407cc6644e01527b7b516152603dabe4bcfd19`.
-El HEAD posterior (`e911f405`) y estos documentos solo contienen correcciones menores de
-import y documentación; el código numérico y del harness es idéntico.
+Todos los logs y reportes canónicos (incluido el run limpio en `test2/`) comparten
+**un único commit**, registrado en cada línea JSONL y en cada `.json`. Para reproducir
+exactamente ese árbol tras clonar: `git checkout <COMMIT_DE_LOS_LOGS>` (el SHA exacto
+aparece en `test2/milestone_report.json` y al inicio de la sección 9).
 
 Secuencia completa en una sola línea de concepto (con ≥15 min de timeout para el Hito 4):
 
@@ -323,19 +322,31 @@ Los archivos generados:
    ya está compilado con Numba y hace warmup fuera del cronometraje.
 2. **Hito 2**: se evalúa el modelo sobre `test_ood.npz` (régimen de `L`, `k`, temperaturas
    e interfaz desplazados). Se exige L₂ medio ≤ 0.20 y máximo ≤ 0.50, sin `NaN`/`Inf`.
-3. **Hito 3**: se entrena desde cero un FNO "receta humana" (`modes=12, width=20,
-   layers=4`, sin residual, 463 181 parámetros) con **los mismos datos y epochs**, y se
-   compara L₂ vs latencia. Se exige ≥20% menos error con latencia ≤1.5× (mejora de Pareto).
-   Nota: el modelo humano es más grande y lento; el co-diseño logra mejor precisión con
-   menos parámetros y menor latencia gracias a la formulación residual y al ajuste de modos.
+3. **Hito 3 (ablation pareada, no descubrimiento automático)**: dentro del propio harness
+   se entrenan **dos** arquitecturas con protocolo idéntico (`torch.manual_seed(seed)`,
+   mismo `DataLoader` con `generator.manual_seed(seed)`, mismos epochs, `AdamW`,
+   `CosineAnnealingLR`, `grad_clip=1.0`, mismos datos): co-diseñada (`modes=8, width=16,
+   layers=3, residual=True`) vs receta humana estándar (`modes=12, width=20, layers=4,
+   residual=False`). Se exige ≥20% menos L₂ con latencia ≤1.5× (mejora de Pareto).
+   Esto demuestra co-diseño arquitectónico bajo presupuesto igual, **no** que un LLM
+   descubriera la arquitectura automáticamente.
 4. **Hito 4**: bucle de ≥600 s alternando rollouts del FNO y trozos del baseline,
    verificando RSS pico, crecimiento RSS (<500 MB) y p95/p99/1% lows en cada iteración.
 5. **Hito 5**: checks de finitud, cotas físicas de `T`, `φ ∈ [0,1]`, gradiente
-   izquierda>derecha, deriva de energía del rollout <25%, y residual de conservación
-   del baseline `|ΔE - Q_acum| / (|E₀|+|Q|)` (esperado ~1e-16).
+   izquierda>derecha, y **balance de entalpía** `<25%` calculado con la misma función
+   que para el baseline: `|(E_N − E_0) − Q_frontera| / (|E_0| + |Q_frontera|)`,
+   con `E = ∫ H(T) dΩ` (incluye calor latente) y `Q_frontera` integrado por trapecio.
+   La deriva de `sum(T)` se reporta solo como dato informativo; **no** es un criterio
+   de conservación porque ignora el calor latente y el flujo de borde.
+
+**Unificación de la conservación (Hitos #1 y #5, `run_benchmarks.py`, `validation/checks.py`)**:
+`baseline/stefan_2d.py:enthalpy_balance_residual(snaps_T, cfg, dt_window)` se aplica
+idénticamente a la secuencia de snapshots `T` de ambos solvers. El residual paso a paso
+del baseline (`energy_residual`, ~2.6e-17) se conserva como diagnóstico adicional en `notes`.
 
 **Éxito del contrato**: `passed_count ≥ 4` **y** `hito1 == True` **y** `hito5 == True`,
-registrado en `reports/milestone_report.json` con `contract_pass: true/false`.
+registrado en `<dir_de_--out>/milestone_report.json` con `contract_pass: true/false`
+(por defecto `reports/milestone_report.json`; en el run `test2`, `test2/milestone_report.json`).
 Si el contrato no se cumple, el reporte lo declara explícitamente: no se inventan
 métricas alternativas (rules.md #12).
 
@@ -368,19 +379,16 @@ métricas alternativas (rules.md #12).
 
 ---
 
-## 9. Resultados observados (commit `ea407cc`, seed 42)
+## 9. Resultados observados
 
-Ejecutados en el rig fijo (Ryzen 5 3400G, 16 GB DDR4, RX 560 sin ROCm, cómputo CPU):
+Ejecutados en el rig fijo (Ryzen 5 3400G, 16 GB DDR4, RX 560 sin ROCm, cómputo CPU)
+con `configs/default.json` y `seed=42`. Los valores exactos y el commit único de la
+corrida limpia están en `test2/milestone_report.json` (copia canónica en
+`reports/milestone_report.json`), junto con `test2/milestones.jsonl`,
+`reports/benchmark_report.json` y `reports/validation_report.json`.
 
-| # | Hito | Medición | Veredicto |
-|---|------|----------|-----------|
-| 1 | Aceleración real | 6.08× media (5.89 / 6.18 / 5.91 / 5.98 / 6.43×), L₂ final 0.0156 | ✅ |
-| 2 | Generalización OOD | ID L₂ 0.0060 (máx 0.0248); OOD L₂ 0.0359 (máx 0.1136) | ✅ |
-| 3 | Co-diseño | co-diseñado 99 585 params / 55 ms / L₂ 0.0060 vs humana 463 181 params / 63 ms / L₂ 0.0109 | ✅ |
-| 4 | Estabilidad de memoria | 601.0 s, 458 iteraciones, RSS pico 745.4 MB, crecimiento 0.0 MB | ✅ |
-| 5 | Sanidad física | residual conservación baseline 2.56e-17, deriva rollout 0.1703, φ∈[0,1], finito | ✅ |
-
-`contract_pass: true` (**5/5**, con #1 y #5 obligatorios). Entrenamiento determinista:
-`best_val = 4.193357e-05` reproducible en dos corridas independientes.
-Evidencia: `reports/milestone_report.json`, `reports/benchmark_report.json`,
-`reports/validation_report.json` y `logs/*.jsonl`.
+Nota de auditoría: una corrida anterior con `configs/quick.json` (`--skip-stability`,
+2 corridas, 64×64) había sobrescrito `reports/milestone_report.json` con
+`contract_pass: false`; eso ya no puede ocurrir porque cada run escribe su reporte
+junto a `--out`. Toda la evidencia canónica actual proviene de **una sola corrida**
+de `configs/default.json` con un único SHA.

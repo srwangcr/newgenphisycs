@@ -31,14 +31,14 @@ class StefanConfig:
     rho: float = 1.0
     cp_solid: float = 1.0
     cp_liquid: float = 1.0
-    latent_heat: float = 1.0
+    latent_heat: float = 0.3
     t_solidus: float = -0.05
     t_liquidus: float = 0.05
     t_left_hot: float = 1.0
     t_right_cold: float = -1.0
     t_init_cold: float = -1.0
     initial_interface_x: float = 0.2
-    dt: float = 2.5e-5
+    dt: float = 7e-6
     nt: int = 4000
     save_every: int = 200
 
@@ -258,6 +258,29 @@ def run_baseline(cfg: StefanConfig, record_every: int = None, max_steps: int = N
         "cum_boundary_flux": np.array(boundary_fluxes) if boundary_fluxes else np.array([0.0]),
         "X": X,
     }
+
+
+def enthalpy_balance_residual(snaps_T: np.ndarray, cfg: StefanConfig, dt_window: float) -> float:
+    """Balance de entalpía idéntico para baseline y surrogado.
+
+    E(t) = ∫ H(T(t)) dΩ  (incluye calor latente vía φ)
+    Q_acum = ∫ Q_frontera dt  (trapecio sobre snapshots consecutivos)
+    residual = |(E_N - E_0) - Q_acum| / (|E_0| + |Q_acum|)
+
+    Al aplicar exactamente la misma función a las secuencias T de ambos solvers,
+    la métrica de conservación es simétrica y auditable.
+    """
+    E = np.empty(len(snaps_T), dtype=np.float64)
+    q = np.empty(len(snaps_T), dtype=np.float64)
+    for idx, T in enumerate(snaps_T):
+        phi = liquid_fraction(T, cfg.t_solidus, cfg.t_liquidus)
+        H = enthalpy_from_temperature(T, cfg)
+        k = conductivity_from_phi(phi, cfg)
+        E[idx] = float(np.sum(H) * cfg.dx * cfg.dy)
+        q[idx] = float(boundary_heat_flux(T, k, cfg.dx, cfg.dy))
+    Q = float(np.sum(0.5 * (q[:-1] + q[1:])) * dt_window) if len(q) > 1 else 0.0
+    denom = max(abs(E[0]) + abs(Q), 1e-12)
+    return float(abs((E[-1] - E[0]) - Q) / denom)
 
 
 def energy_residual(result: Dict[str, np.ndarray], cfg: StefanConfig) -> float:

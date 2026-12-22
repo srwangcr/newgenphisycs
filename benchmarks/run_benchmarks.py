@@ -12,7 +12,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from baseline.stefan_2d import StefanConfig, run_baseline, energy_residual, l2_relative_error
+from baseline.stefan_2d import (
+    StefanConfig, run_baseline, energy_residual, enthalpy_balance_residual, l2_relative_error,
+)
 from surrogate.train import load_model
 from surrogate.predict import rollout_surrogate
 from telemetry.logger import TelemetryTracker, JsonlLogger, get_git_commit, check_memory_or_fail
@@ -79,7 +81,7 @@ def run_baseline_once(scfg: StefanConfig, n_rollout: int, save_every: int):
         "p95_step_ms": percentile(step_ms, 95),
         "p99_step_ms": percentile(step_ms, 99),
         "one_percent_low_ms": sum(worst) / len(worst) if worst else 0.0,
-        "conservation_residual": energy_residual(res, scfg),
+        "conservation_residual": enthalpy_balance_residual(res["T"], scfg, scfg.dt * scfg.save_every),
         "result": res,
     }
 
@@ -96,9 +98,8 @@ def run_surrogate_once(model, cfg: dict, T0: np.ndarray, n_rollout: int):
     step_ms = [s * 1000 for s in res["step_times_s"]]
     n = max(1, int(len(step_ms) * 0.01))
     worst = sorted(step_ms, reverse=True)[:n]
-    e0 = float(np.sum(res["T"][0]))
-    eN = float(np.sum(res["T"][-1]))
-    cons = abs(eN - e0) / max(abs(e0), 1e-12)
+    scfg = make_scfg(cfg)
+    cons = enthalpy_balance_residual(res["T"], scfg, scfg.dt * scfg.save_every)
     return {
         "wall_clock_s": wall,
         "rss_peak_mb": tracker.rss_peak_mb,
@@ -200,11 +201,13 @@ def main():
         "hito_1_pass": float(np.mean(speedups)) >= 5.0,
         "hito_1_note": "Speedup measured as baseline_wall_clock / surrogate_wall_clock for same rollout horizon and resolution.",
     }
-    os.makedirs("reports", exist_ok=True)
-    with open("reports/benchmark_report.json", "w") as f:
+    report_dir = os.path.dirname(os.path.abspath(args.out))
+    os.makedirs(report_dir, exist_ok=True)
+    report_path = os.path.join(report_dir, "benchmark_report.json")
+    with open(report_path, "w") as f:
         json.dump(report, f, indent=2)
     print(json.dumps(report, indent=2))
-    print("[bench] wrote reports/benchmark_report.json")
+    print(f"[bench] wrote {report_path}")
 
 
 if __name__ == "__main__":

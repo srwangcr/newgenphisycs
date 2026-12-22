@@ -16,7 +16,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from baseline.stefan_2d import StefanConfig, initial_conditions, run_baseline, energy_residual, l2_relative_error
+from baseline.stefan_2d import (
+    StefanConfig, initial_conditions, run_baseline, energy_residual,
+    enthalpy_balance_residual, l2_relative_error,
+)
 from surrogate.dataset import load_dataset
 from surrogate.train import load_model
 from surrogate.predict import predict_next, rollout_surrogate
@@ -40,6 +43,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/default.json")
     ap.add_argument("--model", default="models/fno2d_best.pt")
+    ap.add_argument("--out", default="reports/validation_report.json")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -71,18 +75,21 @@ def main():
     T0, _, _, _ = initial_conditions(scfg)
     sres = rollout_surrogate(model, T0, cfg, n_steps=cfg["benchmark"]["rollout_windows"], device="cpu")
     Tf = sres["T"][-1]
-    e0, eN = float(np.sum(sres["T"][0])), float(np.sum(Tf))
-    drift = abs(eN - e0) / max(abs(e0), 1e-12)
+    dt_window = scfg.dt * scfg.save_every
+    cons_s = enthalpy_balance_residual(sres["T"], scfg, dt_window)
+    cons_b = enthalpy_balance_residual(bres["T"], scfg, dt_window)
     checks["surrogate_rollout"] = {
         "finite": bool(np.isfinite(Tf).all()),
         "tmin": float(np.min(Tf)), "tmax": float(np.max(Tf)),
         "phi_in_bounds": bool(sres["phi"][-1].min() >= -1e-6 and sres["phi"][-1].max() <= 1.0 + 1e-6),
-        "energy_drift_rel": drift,
-        "pass": bool(np.isfinite(Tf).all() and drift < 0.25),
+        "conservation_residual": cons_s,
+        "baseline_conservation_residual": cons_b,
+        "conservation_metric": "enthalpy_balance_residual (idéntico para ambos)",
+        "pass": bool(np.isfinite(Tf).all() and cons_s < 0.25),
     }
 
-    os.makedirs("reports", exist_ok=True)
-    with open("reports/validation_report.json", "w") as f:
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    with open(args.out, "w") as f:
         json.dump(checks, f, indent=2)
     print(json.dumps(checks, indent=2))
 
