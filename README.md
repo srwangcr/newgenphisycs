@@ -170,18 +170,19 @@ JSONL, una línea por corrida, definido en `AGENTS.md` e implementado en `teleme
 
 ## Reproducción exacta de la evidencia (commit congelado)
 
-Todos los logs y reportes canónicos (incluidos los de `test2/`) comparten **un único commit**
-y **`seed=42`**, registrados en cada línea JSONL y en cada reporte. Para reproducir:
+Todos los logs y reportes canónicos (incluidos los de `test2/`) comparten **un único commit**:
+**`79fdadc0b77c7f95e267cec4c7b30cad920f3eec`** y **`seed=42`**, registrados en cada línea
+JSONL y en cada reporte. Para reproducir:
 
 ```bash
 git clone <URL_DEL_REPO> pyshicsnewgen
 cd pyshicsnewgen
-git checkout <COMMIT_DE_LOS_LOGS>
+git checkout 79fdadc0b77c7f95e267cec4c7b30cad920f3eec
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4
 .venv/bin/python scripts/generate_data.py --config configs/default.json
-.venv/bin/python scripts/train_fno.py --config configs/default.json --out logs/train.jsonl
+.venv/bin/python scripts/train_fno.py --config configs/default.json --out test2/train.jsonl
 .venv/bin/python benchmarks/milestone_harness.py --config configs/default.json --out test2/milestones.jsonl
 ```
 
@@ -189,9 +190,16 @@ export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4
 > `--skip-stability` (no válido para el contrato). El reporte se escribe en el mismo
 > directorio que `--out`, de modo que un smoke test nunca sobrescribe la evidencia canónica.
 
-## Estado y evidencia
+## Estado y evidencia (run limpio `test2/`: 5/5)
 
-Ver `test2/milestone_report.json` (y su copia canónica `reports/milestone_report.json`),
-`reports/benchmark_report.json`, `reports/validation_report.json` y `logs/*.jsonl`:
-todos con el mismo `commit` y `seed=42`. `documentacion.md` contiene el detalle completo,
+| # | Hito | Resultado medido (commit `79fdadc`, seed 42) |
+|---|------|----------------------------------------------|
+| 1 | Aceleración real | **5.65×** media en harness (4.51–6.43×, 5 corridas); **5.99×** en `run_benchmarks.py`; L₂ final 0.0156 ✅ |
+| 2 | Generalización OOD | ID 0.0060 (máx 0.0248); OOD 0.0359 (máx 0.1136) ✅ |
+| 3 | Co-diseño pareado | 99 585 params / 39.0 ms / L₂ 0.0060 / 92.7 s entrenamiento vs humana 463 181 params / 41.5 ms / L₂ 0.0125 / 180.5 s ✅ |
+| 4 | Estabilidad | 600.1 s, 468 iteraciones, RSS pico 757.0 MB, crecimiento 0.0 MB ✅ |
+| 5 | Sanidad física | balance entalpía surrogado 0.1341 vs baseline 4.34e-5 (paso a paso 2.56e-17); φ∈[0,1], finito ✅ |
+
+Evidencia: `test2/*.jsonl` y `test2/*.json` (copias canónicas en `logs/` y `reports/`),
+todos con `commit=79fdadc...` y `seed=42`. `documentacion.md` contiene el detalle completo,
 interpretación y puntos de fallo.

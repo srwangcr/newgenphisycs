@@ -1,56 +1,93 @@
 {
-  "commit": "036a8c25b76f17f3d2ac2faecd5f0a3d98765846",
+  "commit": "79fdadc0b77c7f95e267cec4c7b30cad920f3eec",
   "seed": 42,
   "option": "A",
-  "passed_count": 3,
-  "total_evaluated": 4,
-  "hito1_required_pass": false,
+  "passed_count": 5,
+  "total_evaluated": 5,
+  "hito1_required_pass": true,
   "hito5_required_pass": true,
-  "contract_pass": false,
+  "contract_pass": true,
   "results": {
     "hito1_speedup": {
-      "pass": false,
-      "mean_speedup": 4.917993890592259,
+      "pass": true,
+      "mean_speedup": 5.854800291222096,
       "runs": [
         {
           "run": 1,
-          "baseline_s": 0.12339130300006218,
-          "surrogate_s": 0.02448827100033668,
-          "speedup": 5.038791958744891,
-          "l2_final": 0.3567559269352124
+          "baseline_s": 1.0898905839994768,
+          "surrogate_s": 0.18781977399976313,
+          "speedup": 5.802853239514873,
+          "l2_final": 0.01562099339143254,
+          "baseline_conservation_residual": 4.3398062484779666e-05,
+          "surrogate_conservation_residual": 0.1340640024782919
         },
         {
           "run": 2,
-          "baseline_s": 0.12342930599970714,
-          "surrogate_s": 0.025729470000442234,
-          "speedup": 4.797195822439625,
-          "l2_final": 0.3567559269352124
+          "baseline_s": 1.121604247000505,
+          "surrogate_s": 0.18135324100057915,
+          "speedup": 6.184638558496582,
+          "l2_final": 0.01562099339143254,
+          "baseline_conservation_residual": 4.3398062484779666e-05,
+          "surrogate_conservation_residual": 0.1340640024782919
+        },
+        {
+          "run": 3,
+          "baseline_s": 1.1096439720004128,
+          "surrogate_s": 0.24583080699994753,
+          "speedup": 4.513852374900472,
+          "l2_final": 0.01562099339143254,
+          "baseline_conservation_residual": 4.3398062484779666e-05,
+          "surrogate_conservation_residual": 0.1340640024782919
+        },
+        {
+          "run": 4,
+          "baseline_s": 1.147258021000198,
+          "surrogate_s": 0.17846343500059447,
+          "speedup": 6.428532662706937,
+          "l2_final": 0.01562099339143254,
+          "baseline_conservation_residual": 4.3398062484779666e-05,
+          "surrogate_conservation_residual": 0.1340640024782919
+        },
+        {
+          "run": 5,
+          "baseline_s": 1.0853288910002448,
+          "surrogate_s": 0.17107622499952413,
+          "speedup": 6.344124620491619,
+          "l2_final": 0.01562099339143254,
+          "baseline_conservation_residual": 4.3398062484779666e-05,
+          "surrogate_conservation_residual": 0.1340640024782919
         }
       ],
+      "conservation_metric": "enthalpy_balance_residual (id\u00e9ntico para baseline y surrogate)",
       "note": "Same domain/resolution/rollout horizon. Speedup = baseline_wall_clock / surrogate_wall_clock."
     },
     "hito2_ood": {
       "pass": true,
-      "id_l2_mean": 0.08186288005929718,
-      "id_l2_max": 0.23444537428449005,
-      "ood_l2_mean": 0.10472268061779096,
-      "ood_l2_max": 0.33720411704596087,
+      "id_l2_mean": 0.0060074669296057885,
+      "id_l2_max": 0.024840615077375713,
+      "ood_l2_mean": 0.03588341079781041,
+      "ood_l2_max": 0.11358559743044046,
       "criteria": "OOD mean L2 <= 0.20 and OOD max L2 <= 0.50 (no blow-up) on shifted parameter regime"
     },
     "hito3_codesign": {
       "pass": true,
+      "scope": "Ablation de dise\u00f1o arquitect\u00f3nico con presupuesto id\u00e9ntico; NO prueba de descubrimiento autom\u00e1tico por LLM",
       "same_budget": {
-        "epochs": 5,
+        "epochs": 60,
         "dataset": "train.npz",
-        "seed": 42
+        "seed": 42,
+        "optimizer": "AdamW + CosineAnnealingLR + grad_clip=1.0",
+        "data_order_generator_seed": 42
       },
+      "pretrained_checkpoint_l2": 0.0060074669296057885,
       "codesigned": {
         "modes": 8,
         "width": 16,
         "layers": 3,
         "residual": true,
-        "l2_mean": 0.08186288005929718,
-        "mean_infer_s": 0.004519658249819258,
+        "l2_mean": 0.005956656465205318,
+        "mean_infer_s": 0.03902597850017426,
+        "train_wall_s": 92.72173984300025,
         "n_params": 99585
       },
       "human_baseline": {
@@ -58,16 +95,23 @@
         "width": 20,
         "layers": 4,
         "residual": false,
-        "l2_mean": 0.40638548416140485,
-        "mean_infer_s": 0.007856773999947109,
+        "l2_mean": 0.012542023038356359,
+        "mean_infer_s": 0.04148497688892247,
+        "train_wall_s": 180.54434575899995,
         "n_params": 463181
       },
-      "criteria": "Co-designed FNO achieves >=20% lower L2 than human-baseline FNO trained on identical data/epochs, with <=1.5x latency (Pareto improvement)."
+      "criteria": "Co-designed FNO achieves >=20% lower L2 than human-baseline FNO trained on identical data/epochs/seed, with <=1.5x latency (Pareto improvement)."
     },
     "hito4_stability": {
-      "pass": null,
-      "skipped": true,
-      "note": "Skipped by flag; run with >=600s for contract."
+      "pass": true,
+      "wall_clock_s": 600.0686769430004,
+      "iterations": 468,
+      "rss_peak_mb": 757.03515625,
+      "rss_growth_mb": 0.0,
+      "p95_step_ms": 1345.1265249497737,
+      "p99_step_ms": 1431.382396989729,
+      "one_percent_low_ms": 1487.0891195002969,
+      "criteria": "Ran >= 600s without OOM/thrashing; RSS growth < 500MB."
     },
     "hito5_physical_sanity": {
       "pass": true,
@@ -75,13 +119,16 @@
       "bound_ok": true,
       "phi_bounds_ok": true,
       "gradient_ok": true,
-      "energy_drift_rel": 0.027267694855036818,
-      "baseline_energy_residual": 3.3019576507307075e-16,
-      "tmin": -1.0,
+      "surrogate_conservation_residual": 0.1340640024782919,
+      "baseline_conservation_residual": 4.3398062484779666e-05,
+      "baseline_step_level_residual": 2.5553289686847045e-17,
+      "t_sum_drift_informational": 0.17032206169718217,
+      "tmin": -1.0523185729980469,
       "tmax": 1.0,
-      "left_mean": 0.8083156676962971,
-      "right_mean": -0.9441653523594141,
-      "criteria": "Finite, bounds within margin, phi in [0,1], left>right, energy drift < 25%."
+      "left_mean": 0.8116554854903371,
+      "right_mean": -1.0076942362822592,
+      "conservation_metric": "enthalpy_balance_residual = |(E_N-E_0) - Q_frontera| / (|E_0|+|Q_frontera|)",
+      "criteria": "Finite, bounds within margin, phi in [0,1], left>right, enthalpy balance residual < 25% (misma f\u00f3rmula que baseline)."
     }
   }
 }

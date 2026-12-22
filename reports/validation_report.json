@@ -19,7 +19,9 @@
     "tmin": -1.0523185729980469,
     "tmax": 1.0,
     "phi_in_bounds": true,
-    "energy_drift_rel": 0.17032206169718217,
+    "conservation_residual": 0.1340640024782919,
+    "baseline_conservation_residual": 4.3398062484779666e-05,
+    "conservation_metric": "enthalpy_balance_residual (id\u00e9ntico para ambos)",
     "pass": true
   }
 }
