@@ -14,7 +14,6 @@ data_quick/
 models/
 models_quick/
 reports_quick/
-test2/                 # carpetas de pruebas aisladas; nunca evidencia canónica
 logs/*_quick*.jsonl
 logs/*_dev*.jsonl
 

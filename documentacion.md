@@ -385,8 +385,39 @@ cumple, el reporte lo declara explícitamente: no se inventan métricas alternat
 
 ---
 
-## 9. Resultados observados
+## 9. Resultados observados (commit `86d3dad`, seed 42)
 
-Evidencia canónica en `logs/*.jsonl` y `reports/*.json`, todos con el mismo `commit` y
-`seed=42`; la tabla exacta se completa en el commit de evidencia con los valores leídos
-directamente de `reports/milestone_report.json`.
+Ejecutados en el rig fijo (Ryzen 5 3400G, 16 GB DDR4, RX 560 sin ROCm, cómputo CPU) con
+`configs/default.json`. Toda la evidencia canónica está en `logs/*.jsonl` y `reports/*.json`,
+con un único `commit=86d3dad86e5ac85deea8b5ae5c277650a3b99a32` y `seed=42`, verificado por
+`scripts/report.py` (`INTEGRIDAD OK`). Ese SHA es el padre del commit de evidencia
+(`git rev-parse HEAD^`), porque un commit no puede contener su propio SHA.
+
+| # | Hito | Medición exacta (leída de `reports/`) | Veredicto |
+|---|------|---------------------------------------|-----------|
+| 1 | Aceleración real | **5.7096×** media en harness (4.75 / 5.92 / 5.91 / 5.57 / 6.40×, 5 corridas); **6.3049×** en `run_benchmarks.py`; L₂ final 0.0203 | ✅ |
+| 2 | Generalización OOD | ID L₂ 0.00588 (máx 0.02379); OOD L₂ 0.03437 (máx 0.11035) | ✅ |
+| 3 | Co-diseño pareado | co-diseñado 99 585 params / 10.1 ms / L₂ 0.00596 / 98.6 s vs humana 463 181 params / 21.7 ms / L₂ 0.01254 / 197.2 s (mismo seed, orden de datos, epochs y optimizador) | ✅ |
+| 4 | Estabilidad de memoria | 600.09 s, 455 iteraciones, RSS pico 727.4 MB, crecimiento 0.031 MB, p95 1506 ms / p99 1685 ms / 1% low 1793 ms | ✅ |
+| 5 | Sanidad física | balance entalpía surrogado **0.2379** vs baseline **4.34e-5** (paso a paso 2.56e-17); finito, φ∈[0,1], gradiente OK | ✅ |
+
+`contract_pass: true` (**5/5**, con #1 y #5 obligatorios). Entrenamiento reproducible con
+`generator` explícito: `best_val = 3.540485e-05`, RSS pico 674.0 MB.
+
+**Notas de honestidad sobre la medición:**
+
+- **Ruido de CPU**: el run 1 del Hito 1 dio 4.75× (0.226 s de surrogado vs ~0.18–0.20 s en
+  los otros cuatro) por scheduling; la media de 5 corridas (5.71×) y la batería independiente
+  de `run_benchmarks.py` (6.30×) superan el umbral de 5×. No se descartan corridas.
+- **Conservación del surrogado**: `0.2379 < 0.25` cumple el criterio, pero queda cerca del
+  umbral y es **~4 órdenes de magnitud peor** que el baseline snapshot-a-snapshot (`4.34e-5`,
+  y `2.56e-17` paso a paso). El balance incluye calor latente y flujo de frontera, calculado
+  con la misma función `enthalpy_balance_residual` para ambos solvers; la deriva informativa
+  de `sum(T)` es `0.1558`.
+- **Alcance del Hito 3**: es una ablation arquitectónica con presupuesto idéntico, **no**
+  una prueba de descubrimiento automático por LLM. El checkpoint preentrenado se reporta
+  separado (`0.00588`) y no decide el veredicto.
+- **Cierre de auditoría**: se eliminó `test2/` (carpeta de pruebas que había generado
+  confusión de SHAs), `train.py` fija `DataLoader(generator=...)`, `report_path_for` aísla
+  los reportes de smoke tests, `validation_report.json` incluye `commit`/`seed` y
+  `scripts/report.py` falla con `exit=1` si hay desfase entre logs, reports y `milestone_summary`.

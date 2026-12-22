@@ -1,27 +1,32 @@
 {
-  "baseline_conservation_residual": {
-    "value": 2.5553289686847045e-17,
-    "pass": true
-  },
-  "test_id_l2_mean": {
-    "value": 0.0060074669296057885,
-    "max": 0.024840615077375713
-  },
-  "test_ood_l2_mean": {
-    "value": 0.03588341079781041,
-    "max": 0.11358559743044046
-  },
-  "ood_no_blowup": {
-    "pass": true
-  },
-  "surrogate_rollout": {
-    "finite": true,
-    "tmin": -1.0523185729980469,
-    "tmax": 1.0,
-    "phi_in_bounds": true,
-    "conservation_residual": 0.1340640024782919,
-    "baseline_conservation_residual": 4.3398062484779666e-05,
-    "conservation_metric": "enthalpy_balance_residual (id\u00e9ntico para ambos)",
-    "pass": true
+  "commit": "86d3dad86e5ac85deea8b5ae5c277650a3b99a32",
+  "seed": 42,
+  "option": "A",
+  "checks": {
+    "baseline_conservation_residual": {
+      "value": 2.5553289686847045e-17,
+      "pass": true
+    },
+    "test_id_l2_mean": {
+      "value": 0.005882601472211269,
+      "max": 0.02378845683701425
+    },
+    "test_ood_l2_mean": {
+      "value": 0.03437303769815387,
+      "max": 0.11034519348078255
+    },
+    "ood_no_blowup": {
+      "pass": true
+    },
+    "surrogate_rollout": {
+      "finite": true,
+      "tmin": -1.072464942932129,
+      "tmax": 1.0,
+      "phi_in_bounds": true,
+      "conservation_residual": 0.23785524533552047,
+      "baseline_conservation_residual": 4.3398062484779666e-05,
+      "conservation_metric": "enthalpy_balance_residual (id\u00e9ntico para ambos)",
+      "pass": true
+    }
   }
 }

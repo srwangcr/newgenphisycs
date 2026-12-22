@@ -191,11 +191,18 @@ git checkout "$(python -c 'import json;print(json.load(open("reports/milestone_r
 > `--skip-stability` (no válido para el contrato). Los reportes de prueba aislada se escriben
 > junto a su propio `--out` y nunca sobrescriben `reports/`.
 
-## Estado y evidencia
+## Estado y evidencia (5/5, commit `86d3dad`, seed 42)
 
-Ver la tabla de resultados observados y el SHA exacto en `documentacion.md` §9, los
-reportes en `reports/` y los logs en `logs/` (todos con el mismo `commit` y `seed=42`).
-Para auditar la consistencia en un solo comando:
+| # | Hito | Resultado medido |
+|---|------|------------------|
+| 1 | Aceleración real | **5.71×** media en harness (4.75–6.40×, 5 corridas); **6.30×** en `run_benchmarks.py`; L₂ final 0.0203 ✅ |
+| 2 | Generalización OOD | ID 0.00588 (máx 0.02379); OOD 0.03437 (máx 0.11035) ✅ |
+| 3 | Co-diseño pareado | 99 585 params / 10.1 ms / L₂ 0.00596 / 98.6 s vs humana 463 181 params / 21.7 ms / L₂ 0.01254 / 197.2 s ✅ |
+| 4 | Estabilidad | 600.09 s, 455 iteraciones, RSS pico 727.4 MB, crecimiento 0.031 MB ✅ |
+| 5 | Sanidad física | balance entalpía surrogado 0.2379 (<0.25) vs baseline 4.34e-5 (paso a paso 2.56e-17); φ∈[0,1], finito ✅ |
+
+Toda la evidencia está en `logs/*.jsonl` y `reports/*.json` con un único `commit` y `seed=42`.
+Detalles, ruido de CPU y límites de la conservación en `documentacion.md` §9. Auditoría:
 
 ```bash
 .venv/bin/python scripts/report.py
