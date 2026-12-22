@@ -160,8 +160,38 @@ JSONL, una línea por corrida, definido en `AGENTS.md` e implementado en `teleme
 - `one_percent_low_ms`: media del 1% de pasos más lentos (peor caso).
 - `check_memory_or_fail()` aborta con `MemoryError` si RSS > 14 000 MB: **sin OOM silencioso ni swap eterno**.
 
-## Estado y evidencia
+## Reproducción exacta de la evidencia (commit congelado)
 
-Ver `reports/milestone_report.json` y `logs/*.jsonl` para los resultados de la corrida
-con `seed=42` y el commit registrado en cada línea. `documentacion.md` contiene el detalle
-completo, interpretación y puntos de fallo.
+Los logs canónicos y los reportes se generaron con **commit `ea407cc6644e01527b7b516152603dabe4bcfd19`**
+y **`seed=42`**. Para reproducir exactamente ese árbol:
+
+```bash
+git clone <URL_DEL_REPO> pyshicsnewgen
+cd pyshicsnewgen
+git checkout ea407cc6644e01527b7b516152603dabe4bcfd19
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4
+.venv/bin/python scripts/generate_data.py --config configs/default.json
+.venv/bin/python scripts/train_fno.py --config configs/default.json --out logs/train.jsonl
+.venv/bin/python benchmarks/milestone_harness.py --config configs/default.json --out logs/milestones.jsonl
+```
+
+> Nota: el Hito 4 dura ≥600 s; si ejecutas desde un IDE o shell con timeout de 10 min,
+>dale al menos 15 min o usa `--stability-seconds 60` para una comprobación rápida
+>(no válida para el contrato). El HEAD actual solo añade una limpieza de import en
+>`benchmarks/evaluate.py` respecto al commit de los logs.
+
+## Estado y evidencia (resultado observado: 5/5)
+
+| # | Hito | Resultado medido |
+|---|------|------------------|
+| 1 | Aceleración real | **6.08×** media (5.89–6.43×, 5 corridas), L₂ final 0.0156 ✅ |
+| 2 | Generalización OOD | ID 0.0060 / OOD 0.0359 (máx 0.1136) ✅ |
+| 3 | Co-diseño | 99 585 params, 55 ms, L₂ 0.0060 vs humana 463 181 params, 63 ms, L₂ 0.0109 ✅ |
+| 4 | Estabilidad | 601 s, RSS pico 745.4 MB, crecimiento 0.0 MB ✅ |
+| 5 | Sanidad física | residual baseline `2.56e-17`, deriva rollout 0.1703 ✅ |
+
+Ver `reports/milestone_report.json`, `reports/benchmark_report.json`,
+`reports/validation_report.json` y `logs/*.jsonl` (todos con `commit=ea407cc...`, `seed=42`).
+`documentacion.md` contiene el detalle completo, interpretación y puntos de fallo.

@@ -202,6 +202,26 @@ generadores aleatorios usan `seed`, `seed+1`, `seed+2`, `seed+3` para train/val/
 **Para que el `commit` sea real, inicialice git y haga commit antes de correr los benchmarks**:
 `git init && git add -A && git commit -m "contrato A: FNO2D ligero + baseline Stefan"`.
 
+Los resultados canónicos de este experimento se obtuvieron en el commit
+**`ea407cc6644e01527b7b516152603dabe4bcfd19`** con `seed=42`. Para reproducir ese árbol
+exacto tras clonar: `git checkout ea407cc6644e01527b7b516152603dabe4bcfd19`.
+El HEAD posterior (`e911f405`) y estos documentos solo contienen correcciones menores de
+import y documentación; el código numérico y del harness es idéntico.
+
+Secuencia completa en una sola línea de concepto (con ≥15 min de timeout para el Hito 4):
+
+```bash
+export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4
+.venv/bin/python scripts/generate_data.py --config configs/default.json
+.venv/bin/python scripts/train_fno.py --config configs/default.json --out logs/train.jsonl
+.venv/bin/python scripts/run_baseline.py --config configs/default.json --out logs/baseline.jsonl
+.venv/bin/python benchmarks/evaluate.py --config configs/default.json --out logs/eval.jsonl
+.venv/bin/python benchmarks/run_benchmarks.py --config configs/default.json --out logs/benchmarks.jsonl
+.venv/bin/python validation/checks.py --config configs/default.json --model models/fno2d_best.pt
+.venv/bin/python benchmarks/milestone_harness.py --config configs/default.json --out logs/milestones.jsonl
+.venv/bin/python scripts/report.py
+```
+
 ### 5.3 Baseline
 
 ```bash
@@ -345,3 +365,22 @@ métricas alternativas (rules.md #12).
   sí se registra en `logs/train.jsonl` para transparencia.
 - No se utilizan pesos preentrenados externos ni APIs cerradas: los pesos se entrenan
   desde cero en este hardware con `seed=42`.
+
+---
+
+## 9. Resultados observados (commit `ea407cc`, seed 42)
+
+Ejecutados en el rig fijo (Ryzen 5 3400G, 16 GB DDR4, RX 560 sin ROCm, cómputo CPU):
+
+| # | Hito | Medición | Veredicto |
+|---|------|----------|-----------|
+| 1 | Aceleración real | 6.08× media (5.89 / 6.18 / 5.91 / 5.98 / 6.43×), L₂ final 0.0156 | ✅ |
+| 2 | Generalización OOD | ID L₂ 0.0060 (máx 0.0248); OOD L₂ 0.0359 (máx 0.1136) | ✅ |
+| 3 | Co-diseño | co-diseñado 99 585 params / 55 ms / L₂ 0.0060 vs humana 463 181 params / 63 ms / L₂ 0.0109 | ✅ |
+| 4 | Estabilidad de memoria | 601.0 s, 458 iteraciones, RSS pico 745.4 MB, crecimiento 0.0 MB | ✅ |
+| 5 | Sanidad física | residual conservación baseline 2.56e-17, deriva rollout 0.1703, φ∈[0,1], finito | ✅ |
+
+`contract_pass: true` (**5/5**, con #1 y #5 obligatorios). Entrenamiento determinista:
+`best_val = 4.193357e-05` reproducible en dos corridas independientes.
+Evidencia: `reports/milestone_report.json`, `reports/benchmark_report.json`,
+`reports/validation_report.json` y `logs/*.jsonl`.
