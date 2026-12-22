@@ -234,8 +234,14 @@ Reporta L₂ en ID y OOD, y una comparación pareada en el horizonte de 20 venta
 # Benchmark pareado detallado (5 corridas + 1 warmup)
 .venv/bin/python benchmarks/run_benchmarks.py --config configs/default.json --out logs/benchmarks.jsonl
 
+# Suite de validación separada (conservación + OOD + rollout)
+.venv/bin/python validation/checks.py --config configs/default.json --model models/fno2d_best.pt
+
 # Harness completo de los 5 hitos (Hito 4 = 600 s por defecto)
 .venv/bin/python benchmarks/milestone_harness.py --config configs/default.json --out logs/milestones.jsonl
+
+# Resumen de logs y veredicto
+.venv/bin/python scripts/report.py
 
 # Variante rápida para desarrollo (omite la espera de 600 s)
 .venv/bin/python benchmarks/milestone_harness.py --config configs/default.json --skip-stability \
