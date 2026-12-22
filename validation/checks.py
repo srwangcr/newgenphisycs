@@ -23,6 +23,7 @@ from baseline.stefan_2d import (
 from surrogate.dataset import load_dataset
 from surrogate.train import load_model
 from surrogate.predict import predict_next, rollout_surrogate
+from telemetry.logger import get_git_commit
 
 
 def load_config(path: str) -> dict:
@@ -88,10 +89,11 @@ def main():
         "pass": bool(np.isfinite(Tf).all() and cons_s < 0.25),
     }
 
+    out = {"commit": get_git_commit(ROOT), "seed": cfg["project"]["seed"], "option": "A", "checks": checks}
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w") as f:
-        json.dump(checks, f, indent=2)
-    print(json.dumps(checks, indent=2))
+        json.dump(out, f, indent=2)
+    print(json.dumps(out, indent=2))
 
 
 if __name__ == "__main__":

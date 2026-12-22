@@ -130,9 +130,9 @@ Para un smoke test rápido (~30 s, 64×64) usar `configs/quick.json` y
 | 5 | Sanidad física | `milestone_harness.py:hito5_physical_sanity` | finito, cotas T y φ, gradiente izq>der, **balance de entalpía `<25%` con la misma fórmula que el baseline** |
 
 El contrato se gana si **≥4 de 5** y **obligatoriamente #1 y #5**.
-El reporte agregado se escribe **junto al log indicado en `--out`** (por defecto
-`reports/milestone_report.json` si `--out logs/milestones.jsonl`; si `--out test2/milestones.jsonl`,
-entonces `test2/milestone_report.json`), evitando que un smoke test sobrescriba la evidencia canónica.
+El reporte agregado se escribe en `reports/` para los logs canónicos (`--out logs/...`)
+y **junto al `--out`** para cualquier carpeta de prueba aislada, de modo que un smoke test
+nunca pueda sobrescribir la evidencia canónica (`telemetry/logger.py:report_path_for`).
 
 **Métrica de conservación unificada** (`baseline/stefan_2d.py:enthalpy_balance_residual`):
 `|(E_N − E_0) − Q_frontera| / (|E_0| + |Q_frontera|)`, donde `E = ∫ H(T) dΩ` incluye el
@@ -170,36 +170,33 @@ JSONL, una línea por corrida, definido en `AGENTS.md` e implementado en `teleme
 
 ## Reproducción exacta de la evidencia (commit congelado)
 
-Todos los logs y reportes canónicos (incluidos los de `test2/`) comparten **un único commit**:
-**`79fdadc0b77c7f95e267cec4c7b30cad920f3eec`** y **`seed=42`**, registrados en cada línea
-JSONL y en cada reporte. Para reproducir:
+Toda la evidencia canónica vive en **`logs/*.jsonl`** y **`reports/*.json`** y comparte
+**un único commit de código** y **`seed=42`**, registrados en cada línea JSONL y en cada
+reporte. Ese commit es el padre del commit de evidencia (`git rev-parse HEAD^`), ya que
+por construcción un commit no puede contener el SHA de su propio contenido. Verificar:
 
 ```bash
-git clone <URL_DEL_REPO> pyshicsnewgen
+git clone https://github.com/srwangcr/newgenphisycs.git pyshicsnewgen
 cd pyshicsnewgen
-git checkout 79fdadc0b77c7f95e267cec4c7b30cad920f3eec
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4
+git checkout "$(python -c 'import json;print(json.load(open("reports/milestone_report.json"))["commit"])')"
 .venv/bin/python scripts/generate_data.py --config configs/default.json
-.venv/bin/python scripts/train_fno.py --config configs/default.json --out test2/train.jsonl
-.venv/bin/python benchmarks/milestone_harness.py --config configs/default.json --out test2/milestones.jsonl
+.venv/bin/python scripts/train_fno.py --config configs/default.json --out logs/train.jsonl
+.venv/bin/python benchmarks/milestone_harness.py --config configs/default.json --out logs/milestones.jsonl
 ```
 
 > El Hito 4 dura ≥600 s: dar al menos 15 min de timeout. Para comprobación rápida usar
-> `--skip-stability` (no válido para el contrato). El reporte se escribe en el mismo
-> directorio que `--out`, de modo que un smoke test nunca sobrescribe la evidencia canónica.
+> `--skip-stability` (no válido para el contrato). Los reportes de prueba aislada se escriben
+> junto a su propio `--out` y nunca sobrescriben `reports/`.
 
-## Estado y evidencia (run limpio `test2/`: 5/5)
+## Estado y evidencia
 
-| # | Hito | Resultado medido (commit `79fdadc`, seed 42) |
-|---|------|----------------------------------------------|
-| 1 | Aceleración real | **5.65×** media en harness (4.51–6.43×, 5 corridas); **5.99×** en `run_benchmarks.py`; L₂ final 0.0156 ✅ |
-| 2 | Generalización OOD | ID 0.0060 (máx 0.0248); OOD 0.0359 (máx 0.1136) ✅ |
-| 3 | Co-diseño pareado | 99 585 params / 39.0 ms / L₂ 0.0060 / 92.7 s entrenamiento vs humana 463 181 params / 41.5 ms / L₂ 0.0125 / 180.5 s ✅ |
-| 4 | Estabilidad | 600.1 s, 468 iteraciones, RSS pico 757.0 MB, crecimiento 0.0 MB ✅ |
-| 5 | Sanidad física | balance entalpía surrogado 0.1341 vs baseline 4.34e-5 (paso a paso 2.56e-17); φ∈[0,1], finito ✅ |
+Ver la tabla de resultados observados y el SHA exacto en `documentacion.md` §9, los
+reportes en `reports/` y los logs en `logs/` (todos con el mismo `commit` y `seed=42`).
+Para auditar la consistencia en un solo comando:
 
-Evidencia: `test2/*.jsonl` y `test2/*.json` (copias canónicas en `logs/` y `reports/`),
-todos con `commit=79fdadc...` y `seed=42`. `documentacion.md` contiene el detalle completo,
-interpretación y puntos de fallo.
+```bash
+.venv/bin/python scripts/report.py
+```

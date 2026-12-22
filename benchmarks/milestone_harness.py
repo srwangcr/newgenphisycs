@@ -19,7 +19,7 @@ from baseline.stefan_2d import (
 from surrogate.dataset import load_dataset
 from surrogate.train import load_model
 from surrogate.predict import rollout_surrogate, predict_next
-from telemetry.logger import TelemetryTracker, JsonlLogger, get_git_commit, check_memory_or_fail
+from telemetry.logger import TelemetryTracker, JsonlLogger, get_git_commit, check_memory_or_fail, report_path_for
 
 
 def load_config(path: str) -> dict:
@@ -386,6 +386,7 @@ def main():
     ap.add_argument("--config", default="configs/default.json")
     ap.add_argument("--model", default="models/fno2d_best.pt")
     ap.add_argument("--out", default="logs/milestones.jsonl")
+    ap.add_argument("--report", default=None, help="Ruta del reporte; por defecto reports/ para logs/ y <dir_de_--out> en otros casos")
     ap.add_argument("--stability-seconds", type=int, default=600)
     ap.add_argument("--skip-stability", action="store_true")
     args = ap.parse_args()
@@ -424,10 +425,9 @@ def main():
         "results": results,
     }
 
-    # El reporte se escribe junto al log (--out), nunca sobrescribe otro directorio de reportes
-    report_dir = os.path.dirname(os.path.abspath(args.out))
-    os.makedirs(report_dir, exist_ok=True)
-    report_path = os.path.join(report_dir, "milestone_report.json")
+    # Canónico: reports/milestone_report.json; runs aislados: junto a --out
+    report_path = report_path_for(args.out, "milestone_report.json", args.report)
+    os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
     with open(report_path, "w") as f:
         json.dump(summary, f, indent=2)
 

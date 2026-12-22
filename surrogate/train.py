@@ -42,7 +42,9 @@ def train_fno(
 
     train_ds = StefanPairDataset(train_data)
     val_ds = StefanPairDataset(val_data)
-    train_loader = DataLoader(train_ds, batch_size=scfg["batch_size"], shuffle=True)
+    # Generador explícito: el orden de los batches depende solo de `seed`, no del RNG global
+    train_gen = torch.Generator().manual_seed(seed)
+    train_loader = DataLoader(train_ds, batch_size=scfg["batch_size"], shuffle=True, generator=train_gen)
     val_loader = DataLoader(val_ds, batch_size=scfg["batch_size"], shuffle=False)
 
     opt = torch.optim.AdamW(model.parameters(), lr=scfg["learning_rate"], weight_decay=scfg["weight_decay"])

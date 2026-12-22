@@ -23,6 +23,22 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def report_path_for(log_path: str, report_name: str, explicit: Optional[str] = None) -> str:
+    """Ubicación del reporte agregado.
+
+    Para los logs canónicos (`logs/*.jsonl`) el reporte va a `reports/<report_name>`.
+    Para cualquier otra carpeta (smoke tests, auditorías aisladas) va junto al log,
+    de modo que un run de prueba nunca pueda sobrescribir la evidencia canónica.
+    """
+    if explicit:
+        return explicit
+    log_abs = os.path.abspath(log_path)
+    log_dir = os.path.dirname(log_abs)
+    if os.path.basename(log_dir) == "logs":
+        return os.path.join(os.path.dirname(log_dir), "reports", report_name)
+    return os.path.join(log_dir, report_name)
+
+
 class JsonlLogger:
     def __init__(self, path: str):
         self.path = path

@@ -202,11 +202,17 @@ generadores aleatorios usan `seed`, `seed+1`, `seed+2`, `seed+3` para train/val/
 **Para que el `commit` sea real, inicialice git y haga commit antes de correr los benchmarks**:
 `git init && git add -A && git commit -m "contrato A: FNO2D ligero + baseline Stefan"`.
 
-Todos los logs y reportes canónicos (incluido el run limpio en `test2/`) comparten
-**un único commit: `79fdadc0b77c7f95e267cec4c7b30cad920f3eec`**, registrado en cada
-línea JSONL y en cada reporte `.json`. Para reproducir exactamente ese árbol tras clonar:
-`git checkout 79fdadc0b77c7f95e267cec4c7b30cad920f3eec`.
-Los commits posteriores solo actualizan esta documentación, sin tocar código numérico ni harness.
+Toda la evidencia canónica en `logs/*.jsonl` y `reports/*.json` comparte **un único commit
+de código**, registrado en cada línea JSONL y en cada reporte `.json`. Ese SHA corresponde al
+árbol del código evaluado (`git rev-parse HEAD^` en el commit de evidencia); por construcción
+un commit no puede registrar el SHA del commit que aún no existe. Para reproducir:
+
+```bash
+git checkout "$(python -c 'import json;print(json.load(open("reports/milestone_report.json"))["commit"])')"
+```
+
+`scripts/report.py` verifica automáticamente que todos los JSONL canónicos, `milestone_summary`
+y los tres reportes `.json` compartan ese commit y `seed=42`, y aborta con error si no es así.
 
 Secuencia completa en una sola línea de concepto (con ≥15 min de timeout para el Hito 4):
 
@@ -346,10 +352,9 @@ idénticamente a la secuencia de snapshots `T` de ambos solvers. El residual pas
 del baseline (`energy_residual`, ~2.6e-17) se conserva como diagnóstico adicional en `notes`.
 
 **Éxito del contrato**: `passed_count ≥ 4` **y** `hito1 == True` **y** `hito5 == True`,
-registrado en `<dir_de_--out>/milestone_report.json` con `contract_pass: true/false`
-(por defecto `reports/milestone_report.json`; en el run `test2`, `test2/milestone_report.json`).
-Si el contrato no se cumple, el reporte lo declara explícitamente: no se inventan
-métricas alternativas (rules.md #12).
+registrado en `reports/milestone_report.json` para los logs canónicos (`--out logs/...`)
+o en `<dir_de_--out>/milestone_report.json` para corridas aisladas. Si el contrato no se
+cumple, el reporte lo declara explícitamente: no se inventan métricas alternativas (rules.md #12).
 
 ---
 
@@ -380,26 +385,8 @@ métricas alternativas (rules.md #12).
 
 ---
 
-## 9. Resultados observados (commit `79fdadc`, seed 42)
+## 9. Resultados observados
 
-Ejecutados en el rig fijo (Ryzen 5 3400G, 16 GB DDR4, RX 560 sin ROCm, cómputo CPU)
-con `configs/default.json` y guardados en `test2/`:
-
-| # | Hito | Medición | Veredicto |
-|---|------|----------|-----------|
-| 1 | Aceleración real | 5.65× media en harness (5.80 / 6.18 / 4.51 / 6.43 / 6.34×); 5.99× en `run_benchmarks.py`; L₂ final 0.0156 | ✅ |
-| 2 | Generalización OOD | ID L₂ 0.0060 (máx 0.0248); OOD L₂ 0.0359 (máx 0.1136) | ✅ |
-| 3 | Co-diseño pareado | co-diseñado 99 585 params / 39.0 ms / L₂ 0.0060 / 92.7 s vs humana 463 181 params / 41.5 ms / L₂ 0.0125 / 180.5 s | ✅ |
-| 4 | Estabilidad de memoria | 600.1 s, 468 iteraciones, RSS pico 757.0 MB, crecimiento 0.0 MB | ✅ |
-| 5 | Sanidad física | balance entalpía surrogado 0.1341 vs baseline 4.34e-5 (paso a paso 2.56e-17); finito, φ∈[0,1], gradiente OK | ✅ |
-
-`contract_pass: true` (**5/5**, con #1 y #5 obligatorios). Entrenamiento determinista:
-`best_val = 4.193357e-05` reproducible en tres corridas independientes.
-Evidencia: `test2/milestone_report.json`, `test2/benchmark_report.json`,
-`test2/validation_report.json` y `test2/*.jsonl` (copias canónicas en `reports/` y `logs/`).
-
-Nota de auditoría: una corrida anterior con `configs/quick.json` (`--skip-stability`,
-2 corridas, 64×64) había sobrescrito `reports/milestone_report.json` con
-`contract_pass: false`; eso ya no puede ocurrir porque cada run escribe su reporte
-junto a `--out`. Toda la evidencia canónica actual proviene de **una sola corrida**
-de `configs/default.json` con un único SHA (`79fdadc`).
+Evidencia canónica en `logs/*.jsonl` y `reports/*.json`, todos con el mismo `commit` y
+`seed=42`; la tabla exacta se completa en el commit de evidencia con los valores leídos
+directamente de `reports/milestone_report.json`.

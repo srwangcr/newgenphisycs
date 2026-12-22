@@ -17,7 +17,7 @@ from baseline.stefan_2d import (
 )
 from surrogate.train import load_model
 from surrogate.predict import rollout_surrogate
-from telemetry.logger import TelemetryTracker, JsonlLogger, get_git_commit, check_memory_or_fail
+from telemetry.logger import TelemetryTracker, JsonlLogger, get_git_commit, check_memory_or_fail, report_path_for
 
 
 def load_config(path: str) -> dict:
@@ -116,6 +116,7 @@ def main():
     ap.add_argument("--config", default="configs/default.json")
     ap.add_argument("--model", default="models/fno2d_best.pt")
     ap.add_argument("--out", default="logs/benchmarks.jsonl")
+    ap.add_argument("--report", default=None, help="Ruta del reporte; por defecto reports/ para logs/ y <dir_de_--out> en otros casos")
     ap.add_argument("--runs", type=int, default=None)
     ap.add_argument("--warmup", type=int, default=None)
     ap.add_argument("--rollout", type=int, default=None)
@@ -201,9 +202,8 @@ def main():
         "hito_1_pass": float(np.mean(speedups)) >= 5.0,
         "hito_1_note": "Speedup measured as baseline_wall_clock / surrogate_wall_clock for same rollout horizon and resolution.",
     }
-    report_dir = os.path.dirname(os.path.abspath(args.out))
-    os.makedirs(report_dir, exist_ok=True)
-    report_path = os.path.join(report_dir, "benchmark_report.json")
+    report_path = report_path_for(args.out, "benchmark_report.json", args.report)
+    os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
     with open(report_path, "w") as f:
         json.dump(report, f, indent=2)
     print(json.dumps(report, indent=2))
