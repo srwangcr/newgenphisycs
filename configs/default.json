@@ -1,0 +1,69 @@
+{
+  "project": {
+    "option": "A",
+    "name": "stefan-enthalpy-2d-fno",
+    "seed": 42
+  },
+  "domain": {
+    "nx": 128,
+    "ny": 128,
+    "lx": 1.0,
+    "ly": 1.0
+  },
+  "physics": {
+    "k_solid": 1.0,
+    "k_liquid": 1.0,
+    "rho": 1.0,
+    "cp_solid": 1.0,
+    "cp_liquid": 1.0,
+    "latent_heat": 0.3,
+    "t_solidus": -0.05,
+    "t_liquidus": 0.05,
+    "t_left_hot": 1.0,
+    "t_right_cold": -1.0,
+    "t_init_cold": -1.0,
+    "initial_interface_x": 0.2
+  },
+  "time": {
+    "dt": 7e-6,
+    "nt": 4000,
+    "save_every": 200
+  },
+  "baseline": {
+    "method": "explicit-fv-enthalpy-numba",
+    "vectorized": true,
+    "note": "dt=7e-6 satisfies CFL dt <= dx^2/(4*k_max) for nx=128 and k up to 1.7"
+  },
+  "surrogate": {
+    "model": "FNO2D",
+    "modes1": 8,
+    "modes2": 8,
+    "width": 16,
+    "n_layers": 3,
+    "in_channels": 4,
+    "out_channels": 1,
+    "learning_rate": 0.001,
+    "weight_decay": 1e-4,
+    "batch_size": 8,
+    "epochs": 60,
+    "train_cases": 12,
+    "val_cases": 3,
+    "test_id_cases": 3,
+    "ood_cases": 3,
+    "pairs_per_case": 6,
+    "pair_window": 1,
+    "max_train_steps_per_sample": 20
+  },
+  "benchmark": {
+    "warmup_runs": 1,
+    "measured_runs": 5,
+    "rollout_windows": 20,
+    "min_duration_s_for_stability": 600
+  },
+  "paths": {
+    "logs_dir": "logs",
+    "data_dir": "data",
+    "model_dir": "models",
+    "reports_dir": "reports"
+  }
+}

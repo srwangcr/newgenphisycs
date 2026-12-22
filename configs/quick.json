@@ -1,0 +1,67 @@
+{
+  "project": {
+    "option": "A",
+    "name": "stefan-enthalpy-2d-fno-quick",
+    "seed": 42
+  },
+  "domain": {
+    "nx": 64,
+    "ny": 64,
+    "lx": 1.0,
+    "ly": 1.0
+  },
+  "physics": {
+    "k_solid": 1.0,
+    "k_liquid": 1.0,
+    "rho": 1.0,
+    "cp_solid": 1.0,
+    "cp_liquid": 1.0,
+    "latent_heat": 0.3,
+    "t_solidus": -0.05,
+    "t_liquidus": 0.05,
+    "t_left_hot": 1.0,
+    "t_right_cold": -1.0,
+    "t_init_cold": -1.0,
+    "initial_interface_x": 0.2
+  },
+  "time": {
+    "dt": 2.5e-5,
+    "nt": 2000,
+    "save_every": 200
+  },
+  "baseline": {
+    "method": "explicit-fv-enthalpy-numba",
+    "vectorized": true
+  },
+  "surrogate": {
+    "model": "FNO2D",
+    "modes1": 8,
+    "modes2": 8,
+    "width": 16,
+    "n_layers": 3,
+    "in_channels": 4,
+    "out_channels": 1,
+    "learning_rate": 0.001,
+    "weight_decay": 1e-4,
+    "batch_size": 8,
+    "epochs": 5,
+    "train_cases": 3,
+    "val_cases": 1,
+    "test_id_cases": 1,
+    "ood_cases": 1,
+    "pairs_per_case": 4,
+    "pair_window": 1
+  },
+  "benchmark": {
+    "warmup_runs": 1,
+    "measured_runs": 2,
+    "rollout_windows": 5,
+    "min_duration_s_for_stability": 60
+  },
+  "paths": {
+    "logs_dir": "logs",
+    "data_dir": "data_quick",
+    "model_dir": "models_quick",
+    "reports_dir": "reports_quick"
+  }
+}

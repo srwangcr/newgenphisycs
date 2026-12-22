@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+numba_cache/
+data/
+data_quick/
+models/
+models_quick/
+reports/
+reports_quick/
+logs/*
+!logs/.gitkeep
