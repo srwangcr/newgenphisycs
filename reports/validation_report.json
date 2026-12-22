@@ -1,0 +1,25 @@
+{
+  "baseline_conservation_residual": {
+    "value": 2.5553289686847045e-17,
+    "pass": true
+  },
+  "test_id_l2_mean": {
+    "value": 0.0060074669296057885,
+    "max": 0.024840615077375713
+  },
+  "test_ood_l2_mean": {
+    "value": 0.03588341079781041,
+    "max": 0.11358559743044046
+  },
+  "ood_no_blowup": {
+    "pass": true
+  },
+  "surrogate_rollout": {
+    "finite": true,
+    "tmin": -1.0523185729980469,
+    "tmax": 1.0,
+    "phi_in_bounds": true,
+    "energy_drift_rel": 0.17032206169718217,
+    "pass": true
+  }
+}

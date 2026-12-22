@@ -1,0 +1,87 @@
+{
+  "commit": "036a8c25b76f17f3d2ac2faecd5f0a3d98765846",
+  "seed": 42,
+  "option": "A",
+  "passed_count": 3,
+  "total_evaluated": 4,
+  "hito1_required_pass": false,
+  "hito5_required_pass": true,
+  "contract_pass": false,
+  "results": {
+    "hito1_speedup": {
+      "pass": false,
+      "mean_speedup": 4.917993890592259,
+      "runs": [
+        {
+          "run": 1,
+          "baseline_s": 0.12339130300006218,
+          "surrogate_s": 0.02448827100033668,
+          "speedup": 5.038791958744891,
+          "l2_final": 0.3567559269352124
+        },
+        {
+          "run": 2,
+          "baseline_s": 0.12342930599970714,
+          "surrogate_s": 0.025729470000442234,
+          "speedup": 4.797195822439625,
+          "l2_final": 0.3567559269352124
+        }
+      ],
+      "note": "Same domain/resolution/rollout horizon. Speedup = baseline_wall_clock / surrogate_wall_clock."
+    },
+    "hito2_ood": {
+      "pass": true,
+      "id_l2_mean": 0.08186288005929718,
+      "id_l2_max": 0.23444537428449005,
+      "ood_l2_mean": 0.10472268061779096,
+      "ood_l2_max": 0.33720411704596087,
+      "criteria": "OOD mean L2 <= 0.20 and OOD max L2 <= 0.50 (no blow-up) on shifted parameter regime"
+    },
+    "hito3_codesign": {
+      "pass": true,
+      "same_budget": {
+        "epochs": 5,
+        "dataset": "train.npz",
+        "seed": 42
+      },
+      "codesigned": {
+        "modes": 8,
+        "width": 16,
+        "layers": 3,
+        "residual": true,
+        "l2_mean": 0.08186288005929718,
+        "mean_infer_s": 0.004519658249819258,
+        "n_params": 99585
+      },
+      "human_baseline": {
+        "modes": 12,
+        "width": 20,
+        "layers": 4,
+        "residual": false,
+        "l2_mean": 0.40638548416140485,
+        "mean_infer_s": 0.007856773999947109,
+        "n_params": 463181
+      },
+      "criteria": "Co-designed FNO achieves >=20% lower L2 than human-baseline FNO trained on identical data/epochs, with <=1.5x latency (Pareto improvement)."
+    },
+    "hito4_stability": {
+      "pass": null,
+      "skipped": true,
+      "note": "Skipped by flag; run with >=600s for contract."
+    },
+    "hito5_physical_sanity": {
+      "pass": true,
+      "finite_ok": true,
+      "bound_ok": true,
+      "phi_bounds_ok": true,
+      "gradient_ok": true,
+      "energy_drift_rel": 0.027267694855036818,
+      "baseline_energy_residual": 3.3019576507307075e-16,
+      "tmin": -1.0,
+      "tmax": 1.0,
+      "left_mean": 0.8083156676962971,
+      "right_mean": -0.9441653523594141,
+      "criteria": "Finite, bounds within margin, phi in [0,1], left>right, energy drift < 25%."
+    }
+  }
+}

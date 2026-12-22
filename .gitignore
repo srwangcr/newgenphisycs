@@ -1,12 +1,23 @@
+# Entorno y cachés
 .venv/
 __pycache__/
 *.pyc
+*.pyo
 numba_cache/
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+
+# Artefactos generados (reproducibles desde configs + seed)
 data/
 data_quick/
 models/
 models_quick/
-reports/
 reports_quick/
-logs/*
+logs/*_quick*.jsonl
+logs/*_dev*.jsonl
+
+# Evidencia canónica SÍ se versiona:
+#   logs/baseline.jsonl, train.jsonl, eval.jsonl, benchmarks.jsonl, milestones.jsonl
+#   reports/*.json
 !logs/.gitkeep
